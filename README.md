@@ -13,7 +13,7 @@ Es una herramienta de estudio independiente; no está hecha ni respaldada por ni
 2. En la ventana del simulador: **Enlazar celular**.
 3. Escanear el QR con el celular.
 
-La conexión es directa entre equipos (WebRTC). PeerJS solo los presenta; las E/S no se guardan en ningún servidor.
+Primero se intenta una conexión directa entre equipos (WebRTC, con PeerJS para presentarlos). Si la red la bloquea, a los 4 segundos se usa una ruta de respaldo por servidores MQTT públicos, con los datos cifrados; la clave sale del código del QR.
 
 ## Archivos
 - `index.html`: la app completa en un archivo. **Se genera**, no se edita a mano.

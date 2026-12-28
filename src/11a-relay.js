@@ -1,0 +1,14 @@
+// ===== Ruta de respaldo cuando la red bloquea la conexión directa =====
+// Cliente MQTT 3.1.1 mínimo (QoS 0) sobre WebSocket seguro. Todo va cifrado con AES-GCM; la clave sale del código del QR.
+const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+class Relay{
+ constructor(code,side,urls,on){this.code=code;this.me=side;this.on=on;this.ws=[];this.dead=false;this.q=Promise.resolve();this.rq=Promise.resolve();this.init(urls||RELAYS)}
+ async init(urls){try{const te=new TextEncoder(),d=s=>crypto.subtle.digest('SHA-256',te.encode(s));this.key=await crypto.subtle.importKey('raw',(await d('peldano-clave|'+this.code)).slice(0,16),'AES-GCM',false,['encrypt','decrypt']);this.top='peldano/'+[...new Uint8Array(await d('peldano-tema|'+this.code))].slice(0,12).map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return}if(!this.dead)urls.forEach((u,i)=>this.dial(u,i))}
+ static pkt(t,...p){const b=p.flatMap(x=>[...x]);const l=[];let n=b.length;do{let c=n%128;n=n>>7;l.push(n?c|128:c)}while(n);return new Uint8Array([t,...l,...b])}
+ static str(s){const b=new TextEncoder().encode(s);return[b.length>>8,b.length&255,...b]}
+ dial(u,i){if(this.dead)return;let w;try{w=new WebSocket(u,'mqtt')}catch(e){return}w.binaryType='arraybuffer';let buf=new Uint8Array(0),pg;const again=()=>{clearInterval(pg);if(this.ws[i]===w)this.ws[i]=null;if(!this.dead)setTimeout(()=>this.dial(u,i),5000)};
+  w.onopen=()=>w.send(Relay.pkt(0x10,Relay.str('MQTT'),[4,2,0,60],Relay.str('pd'+[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join(''))));w.onclose=again;
+  w.onmessage=e=>{const a=new Uint8Array(e.data),m=new Uint8Array(buf.length+a.length);m.set(buf);m.set(a,buf.length);buf=m;for(;;){if(buf.length<2)return;let n=0,k=1,s=1,c;do{if(k>=buf.length)return;c=buf[k++];n+=(c&127)*s;s*=128}while(c&128);if(buf.length<k+n)return;const t=buf[0]>>4,b=buf.slice(k,k+n);buf=buf.slice(k+n);
+   if(t===2){if(b[1])return w.close();w.send(Relay.pkt(0x82,[0,1],Relay.str(this.top+(this.me==='h'?'/h':'/p')),[0]));pg=setInterval(()=>w.readyState===1&&w.send(new Uint8Array([0xC0,0])),30000)}else if(t===9){this.ws[i]=w;this.on({t:'up'},i)}else if(t===3){const tl=b[0]<<8|b[1],pl=b.slice(2+tl);this.rq=this.rq.then(async()=>{try{const x=await crypto.subtle.decrypt({name:'AES-GCM',iv:pl.slice(0,12)},this.key,pl.slice(12));this.on(JSON.parse(new TextDecoder().decode(x)),i)}catch(e){}})}}}}
+ send(o,i){this.q=this.q.then(async()=>{const iv=crypto.getRandomValues(new Uint8Array(12)),x=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},this.key,new TextEncoder().encode(JSON.stringify(o))));const p=Relay.pkt(0x30,Relay.str(this.top+(this.me==='h'?'/p':'/h')),iv,x);this.ws.forEach((w,j)=>{if(w&&w.readyState===1&&(i===undefined||i===j))w.send(p)})}).catch(()=>{})}
+ close(){this.dead=true;for(const w of this.ws)if(w)w.close()}}

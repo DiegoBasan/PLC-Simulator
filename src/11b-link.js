@@ -1,17 +1,22 @@
 // ===== Enlace con el celular: panel de E/S remoto (WebRTC con PeerJS) =====
-// El código solo identifica la sesión; los datos van directo entre los dos equipos y no se guardan en ningún servidor.
+// Primero se intenta la conexión directa entre equipos; si la red la bloquea se usa la ruta cifrada de 11a-relay.js.
 const IO_URL='https://diegobasan.github.io/PLC-Simulator/io/';
 const link={peer:null,code:uiSet('linkCode'),conns:new Set(),dev:null,st:'off',err:'',last:'',cfg:''};
 const newCode=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(10));return[...r].map(x=>a[x%a.length]).join('')};
 const ioUrl=()=>(/^https?:/.test(location.protocol)&&!framed?new URL('io/',location.href.split('#')[0]).href:IO_URL)+'#'+link.code;
-function linkStart(d){link.dev=d.id;if(link.peer&&!link.peer.destroyed)return;if(!link.code){link.code=newCode();uiPut('linkCode',link.code)}link.st='wait';link.err='';const p=link.peer=new Peer('peldano-'+link.code,uiSet('peerCfg')||{});
+// celular conectado por la ruta de respaldo: se comporta igual que una conexión directa
+function relayOn(m,i){const R=link.relay;if(m.t==='up'||!m.id||!R)return;let c=link.rc.get(m.id);if(m.m&&m.m.t==='bye'){if(c)c.close();return}if(!c){if(!m.m||m.m.t!=='hi')return;c={open:true,held:new Map(),send(o){if(o.t!=='st')return R.send({to:m.id,m:o},c.i);c.nx=o;if(!c.tm)c.tm=setTimeout(()=>{c.tm=0;R.send({to:m.id,m:c.nx},c.i)},140)},close(){if(link.rc.get(m.id)!==c)return;link.rc.delete(m.id);clearTimeout(c.tm);linkBye(c)}};link.rc.set(m.id,c);c.i=i;linkHi(c)}else if(m.m.t==='hi'){c.i=i;link.last='';c.send({t:'cfg',c:linkCfg()})}c.seen=Date.now();if(m.m.t!=='hi')linkMsg(c,m.m)}
+link.rc=new Map();setInterval(()=>{for(const c of link.rc.values())if(Date.now()-c.seen>7000)c.close()},1000);
+const linkHi=c=>{link.conns.add(c);link.last='';c.send({t:'cfg',c:linkCfg()});say('ok',L('Celular enlazado al panel de E/S.','Phone linked to the I/O panel.'))};
+const linkBye=c=>{if(!link.conns.delete(c))return;linkRelease(c);say('info',L('Celular desconectado.','Phone disconnected.'))};
+function linkStart(d){link.dev=d.id;if(link.peer&&!link.peer.destroyed)return;if(!link.code){link.code=newCode();uiPut('linkCode',link.code)}if(!link.relay)link.relay=new Relay(link.code,'h',uiSet('relays'),relayOn);link.st='wait';link.err='';const p=link.peer=new Peer('peldano-'+link.code,uiSet('peerCfg')||{});
  p.on('open',()=>{if(link.peer!==p)return;link.st='on';link.err='';link.tries=0});p.on('disconnected',()=>{if(link.peer===p&&!p.destroyed){link.st='wait';setTimeout(()=>{if(link.peer===p&&!p.destroyed&&p.disconnected)p.reconnect()},2500)}});
  p.on('error',e=>{if(link.peer!==p)return;if(['peer-unavailable','webrtc'].includes(e.type))return;link.st='err';link.err=e.type==='unavailable-id'?L('El código sigue ocupado por otra ventana de Peldaño. Ciérrela o genere un código nuevo.','The code is still in use by another Peldaño window. Close it or create a new code.'):e.type==='browser-incompatible'?L('Este navegador no permite el enlace.','This browser does not allow linking.'):L('No hay conexión con el servicio de enlace. Revise internet o si la red lo bloquea.','No connection to the linking service. Check the internet or whether the network blocks it.');
   link.tries=(link.tries||0)+1;if(e.type!=='browser-incompatible'&&link.tries<40)setTimeout(()=>{if(link.peer===p){p.destroy();link.peer=null;const x=devOf(link.dev);if(x)linkStart(x)}},4000)});
- p.on('connection',c=>{c.held=new Map();c.on('open',()=>{link.conns.add(c);link.last='';c.send({t:'cfg',c:linkCfg()});say('ok',L('Celular enlazado al panel de E/S.','Phone linked to the I/O panel.'))});c.on('data',m=>linkMsg(c,m));const bye=()=>{if(!link.conns.delete(c))return;linkRelease(c);say('info',L('Celular desconectado.','Phone disconnected.'))};c.on('close',bye);c.on('error',bye);c.on('iceStateChanged',s=>{if(s==='failed'||s==='closed'||s==='disconnected')linkRelease(c);if(s==='failed')c.close()})})}
+ p.on('connection',c=>{c.held=new Map();c.on('open',()=>linkHi(c));c.on('data',m=>linkMsg(c,m));const bye=()=>linkBye(c);c.on('close',bye);c.on('error',bye);c.on('iceStateChanged',s=>{if(s==='failed'||s==='closed'||s==='disconnected')linkRelease(c);if(s==='failed')c.close()})})}
 // si el celular se desconecta con un pulsador oprimido, la entrada no debe quedarse activa
 function linkRelease(c){for(const f of c.held.values())f();c.held.clear()}
-function linkStop(){if(link.peer)link.peer.destroy();for(const c of link.conns)linkRelease(c);link.peer=null;link.conns.clear();link.st='off';link.cfg=''}
+function linkStop(){if(link.relay)link.relay.close();link.relay=null;link.rc.clear();if(link.peer)link.peer.destroy();for(const c of link.conns)linkRelease(c);link.peer=null;link.conns.clear();link.st='off';link.cfg=''}
 const linkPts=c=>c&&c.dev?ioPts(c.dev):[];
 const ptAddr=(p,i)=>p.k[0]==='d'?{area:p.k==='di'?'I':'Q',size:'X',by:p.by+(i>>3),bi:i&7}:{area:p.k==='ai'?'I':'Q',size:'W',by:p.by+i*2,bi:0};
 function linkCfg(){const d=devOf(link.dev),c=d&&cpuOf(d);if(!d)return null;return{lang:LANG,prj:app.prj.name,name:d.name,type:d.cpu.type,pts:linkPts(c).map(p=>({k:p.k,m:p.m?p.m.name:d.name,ch:Array.from({length:p.c},(_,i)=>{const a=addrStr(ptAddr(p,i)),t=tagByAddr(d,a);return[a,t?t.name:'',pbMode[d.id+a]?1:0]})}))}}
