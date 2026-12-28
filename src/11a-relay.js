@@ -1,6 +1,6 @@
 // ===== Ruta de respaldo cuando la red bloquea la conexión directa =====
 // Cliente MQTT 3.1.1 mínimo (QoS 0) sobre WebSocket seguro. Todo va cifrado con AES-GCM; la clave sale del código del QR.
-const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const RELAYS=['wss://mqtt.eclipseprojects.io/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 class Relay{
  constructor(code,side,urls,on){this.code=code;this.me=side;this.on=on;this.ws=[];this.dead=false;this.q=Promise.resolve();this.rq=Promise.resolve();this.init(urls||RELAYS)}
  async init(urls){try{const te=new TextEncoder(),d=s=>crypto.subtle.digest('SHA-256',te.encode(s));this.key=await crypto.subtle.importKey('raw',(await d('peldano-clave|'+this.code)).slice(0,16),'AES-GCM',false,['encrypt','decrypt']);this.top='peldano/'+[...new Uint8Array(await d('peldano-tema|'+this.code))].slice(0,12).map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return}if(!this.dead)urls.forEach((u,i)=>this.dial(u,i))}
