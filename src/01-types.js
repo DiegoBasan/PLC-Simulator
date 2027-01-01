@@ -15,8 +15,12 @@ const SYS={DTL:[M('YEAR','UInt'),M('MONTH','USInt'),M('DAY','USInt'),M('WEEKDAY'
  R_TRIG:[M('CLK','Bool'),M('Q','Bool'),M('Stat_Bit','Bool')],F_TRIG:[M('CLK','Bool'),M('Q','Bool'),M('Stat_Bit','Bool')]};
 for(const t of TIMER_T)SYS[t]=[M('PT','Time'),M('ET','Time'),...(t==='TONR_TIME'?[M('R','Bool')]:[]),M('IN','Bool'),M('Q','Bool')];
 for(const t of CTR_T){const v=/DINT/.test(t)?'DInt':'Int';SYS[t]=[M('CU','Bool'),M('CD','Bool'),M('R','Bool'),M('LD','Bool'),M('QU','Bool'),M('QD','Bool'),M('PV',v),M('CV',v)]}
+const SM=(name,kids)=>({name,type:'Struct',def:'',kids}),DM=(name,type,def)=>({name,type,def});
+SYS.PID_Compact=[M('Setpoint','Real'),M('Input','Real'),M('Input_PER','Int'),M('ManualEnable','Bool'),M('ManualValue','Real'),M('ErrorAck','Bool'),M('Reset','Bool'),M('ModeActivate','Bool'),DM('Mode','Int','3'),M('ScaledInput','Real'),M('Output','Real'),M('Output_PER','Int'),M('Output_PWM','Bool'),M('SetpointLimit_H','Bool'),M('SetpointLimit_L','Bool'),M('InputWarning_H','Bool'),M('InputWarning_L','Bool'),M('State','Int'),M('Error','Bool'),M('ErrorBits','DWord'),
+ SM('Config',[M('InputPerOn','Bool'),M('InvertControl','Bool'),DM('InputUpperLimit','Real','120.0'),DM('InputLowerLimit','Real','0.0'),DM('InputUpperWarning','Real','100.0'),DM('InputLowerWarning','Real','0.0'),DM('OutputUpperLimit','Real','100.0'),DM('OutputLowerLimit','Real','0.0'),DM('SetpointUpperLimit','Real','100.0'),DM('SetpointLowerLimit','Real','0.0'),SM('InputScaling',[DM('UpperPointIn','Real','27648.0'),DM('LowerPointIn','Real','0.0'),DM('UpperPointOut','Real','100.0'),DM('LowerPointOut','Real','0.0')])]),
+ SM('Retain',[SM('CtrlParams',[DM('Gain','Real','1.0'),DM('Ti','Real','20.0'),DM('Td','Real','0.0'),DM('Cycle','Real','1.0')])])];
 const _canon={};[...ELEM,...Object.keys(SYS),'String','Struct','Variant','Void'].forEach(t=>_canon[t.toLowerCase()]=t);_canon.tod='Time_Of_Day';
-const TYPE_LIST=[...ELEM,'String','DTL','Struct','Array[0..9] of Int','IEC_TIMER','TON_TIME','TP_TIME','TOF_TIME','TONR_TIME','IEC_COUNTER','CTU_INT','CTD_INT','CTUD_INT','R_TRIG','F_TRIG'];
+const TYPE_LIST=[...ELEM,'String','DTL','Struct','Array[0..9] of Int','IEC_TIMER','TON_TIME','TP_TIME','TOF_TIME','TONR_TIME','IEC_COUNTER','CTU_INT','CTD_INT','CTUD_INT','R_TRIG','F_TRIG','PID_Compact'];
 function normType(s){s=(s||'').trim();const a=s.match(/^array\s*\[(.+?)\]\s*of\s+(.+)$/i);
  if(a){const r=a[1].match(/^\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*$/),of=normType(a[2]);if(!r||!of||+r[2]<+r[1])return null;return `Array[${+r[1]}..${+r[2]}] of ${of}`}
  const st=s.match(/^string\s*\[\s*(\d+)\s*\]$/i);if(st)return +st[1]>0&&+st[1]<255?`String[${+st[1]}]`:null;

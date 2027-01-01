@@ -1,10 +1,13 @@
 # PLC-Simulator · Peldaño
 
-Entorno de práctica de PLC con CPU virtual: hardware, variables, KOP, FUP, SCL, compilación, carga, observación online, diagnóstico y HMI básico. Funciona en el navegador, sin instalar nada.
+Entorno de práctica de PLC con CPU virtual: hardware, variables, KOP, FUP, SCL, compilación, carga, observación online, diagnóstico, PID con puesta en servicio, Traces, fuentes externas, biblioteca y HMI con avisos y curvas. Funciona en el navegador, sin instalar nada.
 
 - **App:** https://diegobasan.github.io/PLC-Simulator/
 - **Panel de E/S para celular:** https://diegobasan.github.io/PLC-Simulator/io/
 - **Simulador anterior:** https://diegobasan.github.io/PLC-Simulator/version-anterior/
+
+## Plantas virtuales
+Menú **Online > Plantas virtuales**: tanque, banda con clasificación, semáforo, horno, elevador y arranque estrella-triángulo. Cada una crea sus variables y trae un reto.
 
 Es una herramienta de estudio independiente; no está hecha ni respaldada por ningún fabricante.
 

@@ -136,9 +136,9 @@ function cCall(e,val){const f=e.f,l=e.line,{dev}=G;const nm=f.name.toUpperCase()
  if(b&&b.kind==='FC')return cBlockCall(b,null,argMap(b,e.args,l),l,val);
  if(b&&b.kind==='FB')E(L(`Para llamar a "${b.name}" se necesita un bloque de datos de instancia.`,`An instance data block is needed to call "${b.name}".`),l);
  let v=f,op=null;const lp=f.path[f.path.length-1];if(lp&&lp.f&&/^(TON|TOF|TP|TONR|CTU|CTD|CTUD)$/i.test(lp.f)){op=lp.f.toUpperCase();v={...f,path:f.path.slice(0,-1)}}
- const r=cVar(v),t=r.db&&r.db.of?r.db.of:r.t;if(!op){const q=String(t).match(/^(TON|TOF|TP|TONR|CTU|CTD|CTUD)_/);if(q)op=q[1]}if(/^(R|F)_TRIG$/.test(t))op=t;
- if(op){const okT=/TRIG/.test(op)||(/^C/.test(op)?CTR_T:TIMER_T).includes(t);if(!okT)E(L(`La instancia no es del tipo adecuado para ${op}.`,`The instance is not of a suitable type for ${op}.`),l);const D={TON:'IN PT Q ET',TOF:'IN PT Q ET',TP:'IN PT Q ET',TONR:'IN R PT Q ET',CTU:'CU R PV Q CV',CTD:'CD LD PV Q CV',CTUD:'CU CD R LD PV QU QD CV',R_TRIG:'CLK Q',F_TRIG:'CLK Q'}[op].split(' ');const vt={IN:'Bool',PT:'Time',ET:'Time',PV:/DINT/.test(t)?'DInt':'Int',CV:/DINT/.test(t)?'DInt':'Int'};
-  const gi={},go={};for(const a of e.args){const n=(a.n||'').toUpperCase();if(!D.includes(n))E(L(`${op} no tiene el parámetro "${a.n||'?'}".`,`${op} has no parameter "${a.n||'?'}".`),l);if(a.out)go[n]=outRef(a.e,vt[n]||'Bool',l);else gi[n]=coerce(cEx(a.e),vt[n]||'Bool',l)}
+ const r=cVar(v),t=r.db&&r.db.of?r.db.of:r.t;if(!op){const q=String(t).match(/^(TON|TOF|TP|TONR|CTU|CTD|CTUD)_/);if(q)op=q[1]}if(/^(R|F)_TRIG$/.test(t)||t==='PID_Compact')op=t;
+ if(op){const okT=/TRIG|PID/.test(op)||(/^C/.test(op)?CTR_T:TIMER_T).includes(t);if(!okT)E(L(`La instancia no es del tipo adecuado para ${op}.`,`The instance is not of a suitable type for ${op}.`),l);const D={TON:'IN PT Q ET',TOF:'IN PT Q ET',TP:'IN PT Q ET',TONR:'IN R PT Q ET',CTU:'CU R PV Q CV',CTD:'CD LD PV Q CV',CTUD:'CU CD R LD PV QU QD CV',R_TRIG:'CLK Q',F_TRIG:'CLK Q',PID_Compact:'Setpoint Input Input_PER ManualEnable ManualValue ErrorAck Reset ModeActivate Mode ScaledInput Output Output_PER Output_PWM SetpointLimit_H SetpointLimit_L InputWarning_H InputWarning_L State Error ErrorBits'}[op].split(' ');const vt={IN:'Bool',PT:'Time',ET:'Time',PV:/DINT/.test(t)?'DInt':'Int',CV:/DINT/.test(t)?'DInt':'Int'};
+  if(op==='PID_Compact')for(const m of SYS.PID_Compact)vt[m.name]=m.type;const gi={},go={};for(const a of e.args){const n=op==='PID_Compact'?D.find(x=>x.toLowerCase()===(a.n||'').toLowerCase())||'':(a.n||'').toUpperCase();if(!D.includes(n))E(L(`${op} no tiene el parámetro "${a.n||'?'}".`,`${op} has no parameter "${a.n||'?'}".`),l);if(a.out)go[n]=outRef(a.e,vt[n]||'Bool',l);else gi[n]=coerce(cEx(a.e),vt[n]||'Bool',l)}
   const run=STDFB[op],gk=Object.keys(gi),ok=Object.keys(go);return{t:'Void',get:c=>{const s=r.get(c),p={};for(const k of gk)p[k]=gi[k](c);run(s,p,c.rt.now);for(const k of ok)go[k](c,k==='Q'&&/^C/.test(op)?(op==='CTD'?s.QD:s.QU):s[k])}}}
  const fb=/^"/.test(t)?blk(dev,t.slice(1,-1)):null;if(fb&&fb.kind==='FB')return cBlockCall(fb,r.get,argMap(fb,e.args,l),l,val);
  E(L(`"${f.name}" no se puede llamar.`,`"${f.name}" cannot be called.`),l)}
@@ -163,6 +163,20 @@ const STDFB={
  CTU(s,p){if(p.PV!==undefined)s.PV=p.PV;if(p.R)s.CV=0;else if(p.CU&&!s.CU&&s.CV<32767)s.CV++;s.CU=!!p.CU;s.R=!!p.R;s.QU=s.CV>=s.PV},
  CTD(s,p){if(p.PV!==undefined)s.PV=p.PV;if(p.LD)s.CV=s.PV;else if(p.CD&&!s.CD&&s.CV>-32768)s.CV--;s.CD=!!p.CD;s.LD=!!p.LD;s.QD=s.CV<=0},
  CTUD(s,p){if(p.PV!==undefined)s.PV=p.PV;if(p.R)s.CV=0;else if(p.LD)s.CV=s.PV;else{const u=p.CU&&!s.CU,d=p.CD&&!s.CD;if(u&&!d&&s.CV<32767)s.CV++;if(d&&!u&&s.CV>-32768)s.CV--}s.CU=!!p.CU;s.CD=!!p.CD;s.R=!!p.R;s.LD=!!p.LD;s.QU=s.CV>=s.PV;s.QD=s.CV<=0},
+ // regulador PID con limitación de integral, modo manual y sintonía por oscilación
+ PID_Compact(s,p,now){for(const k in p)s[k]=p[k];const C=s.Config,K=s.Retain.CtrlParams,sc=C.InputScaling;const dt=s.$t===undefined?0:Math.min(5,(now-s.$t)/1000);s.$t=now;const lo=C.OutputLowerLimit,hi=C.OutputUpperLimit;
+  const pv=C.InputPerOn?(s.Input_PER-sc.LowerPointIn)/((sc.UpperPointIn-sc.LowerPointIn)||1)*(sc.UpperPointOut-sc.LowerPointOut)+sc.LowerPointOut:s.Input;s.ScaledInput=Math.fround(pv);
+  s.SetpointLimit_H=s.Setpoint>=C.SetpointUpperLimit;s.SetpointLimit_L=s.Setpoint<=C.SetpointLowerLimit;const sp=lim(C.SetpointLowerLimit,s.Setpoint,C.SetpointUpperLimit);s.InputWarning_H=pv>=C.InputUpperWarning;s.InputWarning_L=pv<=C.InputLowerWarning;
+  let eb=0;if(pv>C.InputUpperLimit||pv<C.InputLowerLimit)eb|=1;if(!isFinite(pv))eb|=0x1000;s.ErrorBits=eb;s.Error=eb!==0;
+  if(s.$s===undefined)s.$s=s.Mode;if(s.ModeActivate&&!s.$ma)s.$s=s.Mode;s.$ma=s.ModeActivate;if(s.$req!==undefined){s.$s=s.$req;s.$req=undefined;s.$tn=null}
+  let st=s.$s;if(s.Reset){st=0;s.$i=0;s.$tn=null}else if(s.ManualEnable)st=4;if(eb&&(st===1||st===2)){s.$s=st=0;s.$tn=null;s.$msg='err'}
+  const sg=C.InvertControl?-1:1,e=sg*(sp-pv);let u=s.Output;
+  if(st===0)u=eb?lim(lo,0,hi):lim(lo,0,hi);else if(st===4){u=lim(lo,s.ManualEnable?s.ManualValue:s.$man??s.Output,hi);s.$i=u-K.Gain*e}
+  else if(st===1||st===2){const T=s.$tn=s.$tn||{n:0,hi:true,mx:pv,mn:pv,t0:now,am:[],pr:[]},mid=(hi+lo)/2,d=(hi-lo)/2,h=Math.max(.05,Math.abs(C.InputScaling.UpperPointOut-C.InputScaling.LowerPointOut)*.003);T.mx=Math.max(T.mx,pv);T.mn=Math.min(T.mn,pv);
+   if(T.hi&&e<-h){T.hi=false}else if(!T.hi&&e>h){T.hi=true;T.n++;if(T.n>1){T.am.push((T.mx-T.mn)/2);T.pr.push((now-T.t0)/1000)}T.t0=now;T.mx=T.mn=pv}u=T.hi?mid+d:mid-d;s.$prog=Math.min(99,Math.round(T.pr.length/(st===1?2:4)*100));
+   if(T.pr.length>=(st===1?2:4)){const a=T.am.slice(-2).reduce((x,y)=>x+y)/Math.min(2,T.am.length),P=T.pr.slice(-2).reduce((x,y)=>x+y)/Math.min(2,T.pr.length),Ku=4*d/(Math.PI*Math.max(a,1e-6));K.Gain=Math.fround(Ku*(st===1?.35:.45));K.Ti=Math.fround(Math.max(.1,P*(st===1?2.6:2.2)));K.Td=Math.fround(P/6.3);s.$i=mid;s.$tn=null;s.$s=3;s.$msg='ok';s.$prog=100}}
+  else{const prev=s.$pv===undefined?pv:s.$pv;if(s.$i===undefined)s.$i=u-K.Gain*e;const dv=dt>0?-sg*(pv-prev)/dt:0;s.$d=(s.$d||0)+(dv-(s.$d||0))*Math.min(1,dt/(.1*Math.max(K.Td,.01)+dt||1));let i=s.$i;if(K.Ti>0)i+=K.Gain*e*dt/K.Ti;const x=K.Gain*e+i+K.Gain*K.Td*s.$d;u=lim(lo,x,hi);if(x===u||(x>hi&&e<0)||(x<lo&&e>0))s.$i=i}
+  s.$pv=pv;s.State=st;s.Output=Math.fround(u);s.Output_PER=Math.round((u-lo)/((hi-lo)||1)*27648);s.Output_PWM=((now/1000)%1)<(u-lo)/((hi-lo)||1)},
  R_TRIG(s,p){s.Q=!!p.CLK&&!s.Stat_Bit;s.Stat_Bit=s.CLK=!!p.CLK},F_TRIG(s,p){s.Q=!p.CLK&&!!s.Stat_Bit;s.Stat_Bit=s.CLK=!!p.CLK}};
 // ---------- sentencias
 const EXIT=1,CONT=2,RET=3;
